@@ -1,245 +1,298 @@
-/* Reset bàsic */
+:root {
+  --strava: #fc4c02;
+  --strava-hover: #ff5a12;
+  --text: #ffffff;
+  --overlay: rgba(0, 0, 0, 0.55);
+  --error-bg: rgba(180, 30, 0, 0.85);
+}
+
 * {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
 }
 
-/* Cos de la pàgina */
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
 body {
   font-family: 'Montserrat', Arial, sans-serif;
   min-height: 100vh;
+  min-height: 100dvh;
+  background-color: #111;
   background-image: url("assets/background.jpg");
   background-size: cover;
   background-position: center;
-  background-repeat: no-repeat;
+  background-attachment: scroll;
+  color: var(--strava);
 
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-
-  color: #fc4c02;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+           max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
 }
 
-
-/* Overlay fosc per llegibilitat */
+/* Dark overlay for readability */
 body::before {
   content: "";
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.55);
+  background: var(--overlay);
   z-index: -1;
 }
 
-/* Contenidor principal */
-h1 {
-  font-size: 4.5rem;
-  font-weight: 800;
-  margin-bottom: 30px;
-  margin-top: -70px; /* puja el títol */
+main {
+  flex: 1;
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  padding: 48px 0 24px;
   text-align: center;
+}
+
+h1 {
+  font-size: clamp(2rem, 8vw, 4.5rem);
+  font-weight: 800;
+  line-height: 1.05;
 }
 
 #strava-powered {
   display: block;
-  margin: -15px auto 15px auto; /* Ajusta els marges per posicionar-la sota el títol */
-  max-width: 300px; /* Controla l'amplada màxima de la imatge */
-  width: 80%; /* La fa responsive */
+  width: min(80%, 300px);
   height: auto;
-  filter: brightness(0) invert(1); /* Converteix la imatge a blanc (si el fons és fosc) */
-  opacity: 0.9;
-  transition: opacity 0.3s ease;
+  margin-top: -8px;
 }
 
-#strava-powered:hover {
+/* Buttons */
+button {
+  font-family: inherit;
+}
+
+.primary-btn {
+  background-color: var(--strava);
+  color: #000;
+  border: none;
+  border-radius: 50px;
+  font-size: clamp(1.05rem, 4vw, 1.4rem);
+  font-weight: 700;
+  padding: 18px 36px;
+  min-height: 48px;
+  cursor: pointer;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
+  transition: transform 0.25s ease, box-shadow 0.25s ease, background-color 0.25s ease;
+}
+
+.primary-btn.small {
+  font-size: 1rem;
+  padding: 12px 24px;
+}
+
+.primary-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 15px 30px rgba(0, 0, 0, 0.35);
+  background-color: var(--strava-hover);
+}
+
+.primary-btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.primary-btn:disabled {
+  cursor: progress;
+  opacity: 0.75;
+}
+
+.link-btn {
+  background: none;
+  border: none;
+  color: var(--text);
+  opacity: 0.8;
+  text-decoration: underline;
+  font-size: 0.9rem;
+  cursor: pointer;
+  padding: 8px;
+}
+
+.link-btn:hover {
   opacity: 1;
+}
+
+:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+
+/* Status / errors */
+.status {
+  max-width: 480px;
+  color: var(--text);
+  font-weight: 600;
+  line-height: 1.4;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.status[data-kind="error"] {
+  background: var(--error-bg);
+}
+
+.status[hidden],
+section[hidden],
+[hidden] {
+  display: none !important;
 }
 
 /* Info button */
 .info-btn {
   position: absolute;
-  top: 20px;
-  right: 20px;
-
+  top: max(16px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
   width: 44px;
   height: 44px;
-
   border-radius: 50%;
-  border: 2px solid white;
-
+  border: 2px solid var(--text);
   background: transparent;
-  color: white;
-
+  color: var(--text);
   font-family: "Courier New", Courier, monospace;
   font-size: 20px;
   font-weight: 600;
-
-  display: flex;
-  align-items: center;
-  justify-content: center;
-
   cursor: pointer;
-
-  transition: 
-    background 0.2s ease,
-    color 0.2s ease,
-    transform 0.2s ease,
-    box-shadow 0.2s ease;
+  transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease;
 }
 
 .info-btn:hover {
-  background: white;
+  background: var(--text);
   color: #000;
-  transform: scale(1.05);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
 }
 
-.info-btn:active {
-  transform: scale(0.95);
-}
-
-
-/* Modal overlay */
+/* Info modal (<dialog>) */
 .modal {
-  display: none;
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.6);
-  justify-content: center;
-  align-items: center;
-  z-index: 1000;
-}
-
-/* Modal content */
-.modal-content {
-  background: white;
-  padding: 30px;
+  margin: auto;
+  border: none;
   border-radius: 12px;
-  max-width: 400px;
-  width: 90%;
+  padding: 28px 24px;
+  max-width: 420px;
+  width: calc(100% - 32px);
   text-align: center;
+  color: #111;
+  font-family: inherit;
+  line-height: 1.5;
 }
 
-.modal-content h2 {
+.modal::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.modal h2 {
   margin-bottom: 15px;
+  color: var(--strava);
 }
 
-.modal-content p {
+.modal p {
   margin-bottom: 10px;
 }
 
-.modal-content button {
+.modal .small-print {
+  font-size: 0.85rem;
+  opacity: 0.75;
+}
+
+.modal form {
   margin-top: 15px;
-  padding: 10px 20px;
-  border: none;
-  background: #fc4c02;
-  color: black;
-  font-weight: bold;
-  cursor: pointer;
-  border-radius: 6px;
 }
 
-
-#mainBtn {
-  background-color: #fc4c02; /* Strava orange */
-  color: #000;
-  border: none;
-  border-radius: 50px;
-
-  font-size: 1.4rem;
-  font-weight: 700;
-  padding: 18px 42px;
-
-  cursor: pointer;
-  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
-
-  transition: all 0.25s ease;
-}
-
-#mainBtn:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 15px 30px rgba(0, 0, 0, 0.35);
-  background-color: #ff5a12;
-}
-
-#mainBtn:active {
-  transform: translateY(0);
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
-}
-
-/* Zona auth / wrapped */
-#auth {
+/* Carousel */
+#wrapped {
+  width: 100%;
   display: flex;
-  justify-content: center;
+  flex-direction: column;
   align-items: center;
+  gap: 14px;
 }
 
 .carousel {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 20px;
-  margin-top: 40px;
+  gap: 12px;
+  width: 100%;
 }
 
 .image-container {
-  max-width: 90vw;
-  max-height: 70vh;
+  /* Images are 1080x1920 (9:16) */
+  width: min(100%, 420px, calc(65dvh * 9 / 16));
+  aspect-ratio: 9 / 16;
 }
 
 #carouselImage {
+  display: block;
   width: 100%;
-  max-height: 70vh;
+  height: 100%;
+  object-fit: contain;
   border-radius: 16px;
-  box-shadow: 0 12px 30px rgba(0,0,0,0.4);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-drag: none;
 }
 
 .nav-btn {
-  background: none;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.35);
   border: none;
-  font-size: 3rem;
+  font-size: 1.6rem;
   cursor: pointer;
-  color: white;
-  transition: transform 0.2s ease;
+  color: var(--text);
+  transition: transform 0.2s ease, background 0.2s ease;
 }
 
 .nav-btn:hover {
-  transform: scale(1.2);
+  transform: scale(1.1);
+  background: rgba(0, 0, 0, 0.55);
 }
 
-#downloadBtn {
-  background-color: #fc4c02; /* Strava orange */
-  color: #000;
-  border: none;
-  padding: 12px 24px;
-  font-size: 1.1rem;
-  font-weight: bold;
-  border-radius: 25px;
-  cursor: pointer;
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
-}
-
-#downloadBtn:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 16px rgba(0,0,0,0.2);
-}
-
-.download-container {
-  margin-top: 15px;
-  width: 100%;
+.dots {
   display: flex;
+  gap: 8px;
+}
+
+.dots span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.4);
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.dots span.active {
+  background: var(--strava);
+  transform: scale(1.3);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
   justify-content: center;
 }
 
-
+/* Footer */
 footer {
-  position: fixed;
-  bottom: 20px;
-  width: 100%;
   text-align: center;
   font-size: 0.85rem;
   opacity: 0.85;
+  padding-top: 8px;
 }
 
 footer .socials {
@@ -247,38 +300,44 @@ footer .socials {
 }
 
 footer a {
-  color: white;
+  color: var(--text);
   text-decoration: none;
   margin: 0 10px;
   font-weight: 600;
+  display: inline-block;
+  padding: 6px 0;
 }
 
 footer a:hover {
   text-decoration: underline;
 }
 
+/* Small screens: arrows float over the image edges so it can use the full width */
 @media (max-width: 600px) {
-  h1 {
-    font-size: 2.5rem;
-    margin-top: -40px;
-  }
-
-  #loginBtn {
-    font-size: 1.2rem;
-    padding: 16px 32px;
+  .carousel {
+    gap: 0;
   }
 
   .nav-btn {
-    font-size: 2.2rem;
-  }
-
-  .info-btn {
-    top: 15px;
-    right: 15px;
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 1;
     width: 40px;
     height: 40px;
-    font-size: 18px;
+    font-size: 1.2rem;
   }
+
+  .nav-btn:hover {
+    transform: translateY(-50%);
+  }
+
+  #prevBtn { left: 4px; }
+  #nextBtn { right: 4px; }
 }
 
-
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

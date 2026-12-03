@@ -2,68 +2,73 @@
 <html lang="ca">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Genera el resum anual de les teves activitats de Strava en imatges per compartir a les xarxes.">
+  <meta name="theme-color" content="#000000">
+  <title>Workout Wrapped Cat</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&display=swap" rel="stylesheet">
-  <title>WORKOUT WRAPPED CAT</title>
   <link rel="stylesheet" href="style.css">
 </head>
+<body>
+  <button id="infoBtn" class="info-btn" type="button" aria-label="Què és Workout Wrapped Cat?">i</button>
 
-<footer>
-  <span>Designed & developed by @arnaucresp0</span>
-  <div class="socials">
-    <a href="https://github.com/arnaucresp0" target="_blank">GitHub</a>
-    <a href="https://instagram.com/arnaucresp0" target="_blank">Instagram</a>
-  </div>
-</footer>
+  <main>
+    <h1>WORKOUT WRAPPED CAT</h1>
+    <img id="strava-powered" src="assets/api_logo_pwrdBy_strava_horiz_white.png" alt="Powered by Strava" width="365" height="37">
 
-<!-- Info icon -->
-<button id="infoBtn" class="info-btn">i</button>
+    <section id="start">
+      <button id="mainBtn" class="primary-btn" type="button">Genera el meu Workout Wrapped</button>
+    </section>
 
-<!-- Info modal -->
-<div id="infoModal" class="modal">
-  <div class="modal-content">
+    <p id="status" class="status" role="status" aria-live="polite" hidden></p>
+
+    <section id="wrapped" hidden aria-label="El teu Wrapped">
+      <div class="carousel">
+        <button class="nav-btn" id="prevBtn" type="button" aria-label="Imatge anterior">❮</button>
+        <div class="image-container">
+          <img id="carouselImage" alt="">
+        </div>
+        <button class="nav-btn" id="nextBtn" type="button" aria-label="Imatge següent">❯</button>
+      </div>
+      <div id="dots" class="dots" aria-hidden="true"></div>
+
+      <div class="actions">
+        <button id="shareBtn" class="primary-btn small" type="button" hidden>Comparteix</button>
+        <button id="downloadBtn" class="primary-btn small" type="button">Descarrega la imatge</button>
+      </div>
+    </section>
+
+    <button id="logoutBtn" class="link-btn" type="button" hidden>Desconnecta el meu compte de Strava</button>
+  </main>
+
+  <footer>
+    <span>Designed &amp; developed by @arnaucresp0</span>
+    <div class="socials">
+      <a href="https://github.com/arnaucresp0" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://instagram.com/arnaucresp0" target="_blank" rel="noopener">Instagram</a>
+    </div>
+  </footer>
+
+  <dialog id="infoModal" class="modal">
     <h2>Què és Workout Wrapped Cat?</h2>
-
     <p>
       Workout Wrapped Cat és una aplicació que genera imatges personalitzades i en català
       sobre el resum anual de les teves activitats a Strava.
     </p>
-
     <p>
       Connecta el teu compte amb Strava, genera el teu Wrapped, descarrega i comparteix
       les imatges a les teves xarxes socials :)
     </p>
+    <p class="small-print">
+      No guardem les teves dades: les activitats es llegeixen només per generar les imatges.
+      Pots revocar l'accés quan vulguis amb «Desconnecta» o des de la configuració de Strava.
+    </p>
+    <form method="dialog"><button class="primary-btn small">Tancar</button></form>
+  </dialog>
 
-    <button id="closeModalBtn">Tancar</button>
-  </div>
-</div>
-
-
-<body>
-
-  <h1>WORKOUT WRAPPED CAT</h1>
-  <img id="strava-powered" src="assets/api_logo_pwrdBy_strava_horiz_white.png" alt="Powered by strava">
-  <button id="mainBtn">Genera el meu Workout Wrapped</button>
-
-  <div id="wrapped" style="display:none;">
-    <div class="carousel">
-
-      <button class="nav-btn" id="prevBtn">❮</button>
-
-      <div class="image-container">
-        <img id="carouselImage" src="" alt="Wrapped image">
-      </div>
-
-      <button class="nav-btn" id="nextBtn">❯</button>
-
-    </div>
-
-    <div class="download-container">
-      <button id="downloadBtn">Descarregar imatge</button>
-    </div>
-</div>
-
+  <script src="config.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

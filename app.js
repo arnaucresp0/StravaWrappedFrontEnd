@@ -1,158 +1,288 @@
-const API = "https://strava-wrapped-backend.onrender.com";
+"use strict";
 
-// Llegeix token de la URL si existeix
-const urlParams = new URLSearchParams(window.location.search);
-const urlToken = urlParams.get('token');
+const API = window.APP_CONFIG.API;
+const SESSION_KEY = "wwc_session";        // {token, expiresAt} in localStorage
+const STATE_KEY = "wwc_oauth_state";      // CSRF state for the OAuth round trip
+const AUTOSTART_KEY = "wwc_autostart";    // generate right after coming back from Strava
+const REQUEST_TIMEOUT_MS = 120000;        // Render free tier can take ~1 min to wake up
 
-if (urlToken) {
-  console.log("🔑 Token rebut de la URL");
-  localStorage.setItem('strava_session_token', urlToken);
-  
-  // Neteja la URL per seguretat (elimina el paràmetre token)
-  window.history.replaceState({}, '', window.location.pathname);
+const ERROR_MESSAGES = {
+  access_denied: "Has cancel·lat la connexió amb Strava. Torna-ho a provar quan vulguis.",
+  missing_scope: "Cal que permetis l'accés a les teves activitats a la pantalla de Strava.",
+  invalid_state: "La sessió d'inici no és vàlida. Torna-ho a provar.",
+  invalid_code: "No s'ha pogut completar la connexió amb Strava. Torna-ho a provar.",
+  session_expired: "La sessió ha caducat. Torna a connectar amb Strava.",
+  strava_unauthorized: "Strava ha retirat l'accés. Torna a connectar amb Strava.",
+  strava_rate_limited: "Hi ha molta gent generant el seu Wrapped ara mateix. Prova-ho d'aquí a 15 minuts.",
+  strava_unavailable: "Strava no respon ara mateix. Torna-ho a provar d'aquí a una estona.",
+  timeout: "El servidor està trigant massa. Torna-ho a provar.",
+  network: "No hi ha connexió amb el servidor. Revisa la connexió i torna-ho a provar.",
+  default: "Hi ha hagut un error generant el teu Wrapped. Torna-ho a provar.",
+};
+
+const $ = (id) => document.getElementById(id);
+const els = {
+  start: $("start"), mainBtn: $("mainBtn"), status: $("status"), wrapped: $("wrapped"),
+  image: $("carouselImage"), prev: $("prevBtn"), next: $("nextBtn"), dots: $("dots"),
+  share: $("shareBtn"), download: $("downloadBtn"), logout: $("logoutBtn"),
+  infoBtn: $("infoBtn"), infoModal: $("infoModal"),
+};
+
+let slides = [];   // [{name, blob, url}]
+let current = 0;
+let year = null;
+
+// ------------------------------------------------------------------ storage --
+// Storage can be unavailable (private mode, blocked cookies): never crash on it.
+const store = {
+  get(s, k) { try { return s.getItem(k); } catch { return null; } },
+  set(s, k, v) { try { s.setItem(k, v); } catch { /* ignore */ } },
+  del(s, k) { try { s.removeItem(k); } catch { /* ignore */ } },
+};
+
+function getSession() {
+  try {
+    const s = JSON.parse(store.get(localStorage, SESSION_KEY));
+    if (s && s.token && s.expiresAt * 1000 > Date.now() + 60000) return s;
+  } catch { /* ignore */ }
+  store.del(localStorage, SESSION_KEY);
+  return null;
 }
 
-const mainBtn = document.getElementById("mainBtn");
-const wrappedDiv = document.getElementById("wrapped");
-let images = [];
-let currentIndex = 0;
+function clearSession() {
+  store.del(localStorage, SESSION_KEY);
+  els.logout.hidden = true;
+}
 
-const carouselImage = document.getElementById("carouselImage");
-const prevBtn = document.getElementById("prevBtn");
-const nextBtn = document.getElementById("nextBtn");
-const downloadBtn = document.getElementById("downloadBtn");
+// --------------------------------------------------------------------- UI ----
+function showStatus(text, kind = "info") {
+  els.status.textContent = text;
+  els.status.dataset.kind = kind;
+  els.status.hidden = !text;
+}
 
+function setBusy(busy, label) {
+  els.mainBtn.disabled = busy;
+  els.mainBtn.textContent = label || "Genera el meu Workout Wrapped";
+  els.mainBtn.setAttribute("aria-busy", String(busy));
+}
 
-mainBtn.onclick = async () => {
-  // Prova múltiples mètodes d'autenticació
-  const token = localStorage.getItem('strava_session_token');
-  
-  let authRes;
-  if (token) {
-    // Mètode 1: Token via header (funciona a Safari mòbil)
-    authRes = await fetch(`${API}/me_token`, {
-      headers: { "x-session-token": token }
-    });
-  } else {
-    // Mètode 2: Cookies (per a navegadors que les suportin)
-    authRes = await fetch(`${API}/me_token`, {
-      credentials: "include"
-    });
-  }
-  
-  const data = await authRes.json();
-  console.log("🔍 Autenticació:", data);
+function errorMessage(code) {
+  return ERROR_MESSAGES[code] || ERROR_MESSAGES.default;
+}
 
-  // 2️⃣ Si no està autenticat → OAuth
-  if (!data.authenticated) {
-    window.location.href = `${API}/auth`;
+// ------------------------------------------------------------------- OAuth ---
+function randomState() {
+  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function startLogin() {
+  const state = randomState();
+  store.set(sessionStorage, STATE_KEY, state);
+  store.set(sessionStorage, AUTOSTART_KEY, "1");
+  setBusy(true, "Connectant amb Strava...");
+  window.location.href = `${API}/auth?state=${encodeURIComponent(state)}`;
+}
+
+/** Handles the redirect back from the backend: #token=...&expires_at=...&state=... or #error=... */
+function handleOAuthReturn() {
+  if (!window.location.hash || window.location.hash.length < 2) return;
+  const params = new URLSearchParams(window.location.hash.slice(1));
+  // Remove the token from the address bar / history straight away.
+  window.history.replaceState(null, "", window.location.pathname + window.location.search);
+
+  const expected = store.get(sessionStorage, STATE_KEY);
+  store.del(sessionStorage, STATE_KEY);
+  if (!params.has("token") && !params.has("error")) return;
+
+  if (!expected || params.get("state") !== expected) {
+    store.del(sessionStorage, AUTOSTART_KEY);
+    showStatus(errorMessage("invalid_state"), "error");
     return;
   }
+  if (params.has("error")) {
+    store.del(sessionStorage, AUTOSTART_KEY);
+    showStatus(errorMessage(params.get("error")), "error");
+    return;
+  }
+  store.set(localStorage, SESSION_KEY, JSON.stringify({
+    token: params.get("token"),
+    expiresAt: Number(params.get("expires_at")),
+  }));
+}
 
-  // 3️⃣ Si està autenticat → generar wrapped
-  generateWrapped();
-};
+// ----------------------------------------------------------------- Wrapped ---
+async function apiFetch(path, options = {}) {
+  const session = getSession();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    const res = await fetch(`${API}${path}`, {
+      ...options,
+      headers: session ? { Authorization: `Bearer ${session.token}` } : {},
+      signal: controller.signal,
+    });
+    let body = null;
+    try { body = await res.json(); } catch { /* empty body */ }
+    if (!res.ok) {
+      const err = new Error((body && body.detail) || `http_${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+    return body;
+  } catch (e) {
+    if (e.name === "AbortError") throw Object.assign(new Error("timeout"), { status: 0 });
+    if (e instanceof TypeError) throw Object.assign(new Error("network"), { status: 0 });
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
-prevBtn.onclick = () => {
-  currentIndex = (currentIndex - 1 + images.length) % images.length;
-  showImage(currentIndex);
-};
-
-nextBtn.onclick = () => {
-  currentIndex = (currentIndex + 1) % images.length;
-  showImage(currentIndex);
-};
+function base64ToBlob(b64, type = "image/jpeg") {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type });
+}
 
 async function generateWrapped() {
-  mainBtn.disabled = true;
-  mainBtn.innerText = "Generant el teu Wrapped...";
-  
-  const token = localStorage.getItem('strava_session_token');
-  const headers = {};
-  
-  if (token) {
-    headers["x-session-token"] = token;
-    console.log("🔑 Enviant token:", token.substring(0, 20) + "...");
-  }
-  
+  if (!getSession()) return startLogin();
+
+  setBusy(true, "Generant el teu Wrapped...");
+  showStatus("Estem llegint les teves activitats de Strava...");
+  // Render's free tier sleeps: tell people why the first request is slow.
+  const slowHint = setTimeout(() => showStatus(
+    "El servidor s'està despertant. La primera vegada pot trigar fins a un minut, no tanquis la pàgina."
+  ), 6000);
+
   try {
-    const res = await fetch(`${API}/wrapped/image`, {
-      credentials: "include",
-      headers: headers
-    });
-    
-    console.log("📡 Status:", res.status, res.statusText);
-    
-    if (!res.ok) {
-      if (res.status === 401) {
-        console.error("❌ Error 401: No autoritzat");
-        // Token potser ha expirat, elimina'l
-        localStorage.removeItem('strava_session_token');
-        alert("Sessió expirada. Si us plau, torna a intentar-ho.");
-        window.location.reload();
-        return;
-      }
-      throw new Error(`Error HTTP ${res.status}`);
+    const data = await apiFetch("/wrapped/image");
+    year = data.year;
+    if (!data.activities_count) {
+      showStatus(`No hem trobat cap activitat a Strava durant el ${data.year}.`, "error");
+      setBusy(false);
+      return;
     }
-    
-    const data = await res.json();
-    console.log("✅ Dades rebudes:", data);
-
-    images = data.images;
-    imageNames = data.image_names || [
-      "year_overall_cat.jpg", "liked_activity.jpg", "random_data_cat.jpg", 
-      "total_elevation_cat.jpg", "total_km_cat.jpg", "total_time_cat.jpg",
-      "total_pr_cat.jpg", "total_watts_cat.jpg", "multi_sport_cat.jpg"
-    ];
-    
-    currentIndex = 0;
-    wrappedDiv.style.display = "block";
-    showImage(currentIndex);
-    mainBtn.style.display = "none";
-    
-  } catch (error) {
-    console.error("❌ Error generant Wrapped:", error);
-    mainBtn.disabled = false;
-    mainBtn.innerText = "Genera el meu Wrapped";
-    alert("Hi ha hagut un error generant el teu Wrapped. Torna-ho a intentar.");
+    slides.forEach((s) => URL.revokeObjectURL(s.url));
+    slides = data.images.map((img) => {
+      const blob = base64ToBlob(img.data);
+      return { name: img.name, blob, url: URL.createObjectURL(blob) };
+    });
+    buildDots();
+    showSlide(0);
+    els.start.hidden = true;
+    els.wrapped.hidden = false;
+    showStatus("");
+    els.next.focus({ preventScroll: true });
+  } catch (e) {
+    if (e.status === 401 || e.message === "strava_unauthorized") clearSession();
+    showStatus(errorMessage(e.message), "error");
+    setBusy(false);
+  } finally {
+    clearTimeout(slowHint);
+    els.logout.hidden = !getSession();
   }
 }
 
-// Descarrega amb nom descriptiu
-downloadBtn.onclick = () => {
-  const base64Image = images[currentIndex];
-  const link = document.createElement("a");
-  
-  // Usar nom descriptiu o genèric
-  const name = imageNames[currentIndex] || `strava_wrapped_${currentIndex + 1}.jpg`;
-  link.download = name;
-  link.href = `data:image/jpeg;base64,${base64Image}`;
-  
-  link.click();
-};
-
-function showImage(index) {
-  const base64Image = images[index];
-  // Canvia 'png' per 'jpeg' (o deixa-ho dinàmic)
-  carouselImage.src = `data:image/jpeg;base64,${base64Image}`;
+// ---------------------------------------------------------------- carousel ---
+function buildDots() {
+  els.dots.replaceChildren(...slides.map(() => document.createElement("span")));
 }
 
-const infoBtn = document.getElementById("infoBtn");
-const infoModal = document.getElementById("infoModal");
-const closeModalBtn = document.getElementById("closeModalBtn");
+function showSlide(index) {
+  if (!slides.length) return;
+  current = (index + slides.length) % slides.length;
+  els.image.src = slides[current].url;
+  els.image.alt = `Imatge ${current + 1} de ${slides.length} del teu Wrapped`;
+  [...els.dots.children].forEach((d, i) => d.classList.toggle("active", i === current));
+}
 
-infoBtn.onclick = () => {
-  infoModal.style.display = "flex";
-};
+function fileName(slide) {
+  return `workout_wrapped_${year || ""}_${slide.name}`.replace(/__+/g, "_");
+}
 
-closeModalBtn.onclick = () => {
-  infoModal.style.display = "none";
-};
+function download() {
+  const slide = slides[current];
+  if (!slide) return;
+  const a = document.createElement("a");
+  a.href = slide.url;
+  a.download = fileName(slide);
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
 
-// Tancar clicant fora
-infoModal.onclick = (e) => {
-  if (e.target === infoModal) {
-    infoModal.style.display = "none";
+async function share() {
+  const slide = slides[current];
+  if (!slide) return;
+  const file = new File([slide.blob], fileName(slide), { type: "image/jpeg" });
+  try {
+    await navigator.share({ files: [file], title: "El meu Workout Wrapped" });
+  } catch (e) {
+    if (e.name !== "AbortError") download();
   }
-};
+}
 
+function canShareFiles() {
+  try {
+    const probe = new File([new Blob()], "probe.jpg", { type: "image/jpeg" });
+    return !!(navigator.canShare && navigator.canShare({ files: [probe] }));
+  } catch {
+    return false;
+  }
+}
+
+function enableSwipe(target) {
+  let x0 = null, y0 = null;
+  target.addEventListener("touchstart", (e) => {
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY;
+  }, { passive: true });
+  target.addEventListener("touchend", (e) => {
+    if (x0 === null) return;
+    const dx = e.changedTouches[0].clientX - x0;
+    const dy = e.changedTouches[0].clientY - y0;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) showSlide(current + (dx < 0 ? 1 : -1));
+    x0 = y0 = null;
+  });
+}
+
+async function logout() {
+  els.logout.disabled = true;
+  try { await apiFetch("/logout", { method: "POST" }); } catch { /* clear locally anyway */ }
+  clearSession();
+  slides.forEach((s) => URL.revokeObjectURL(s.url));
+  slides = [];
+  els.wrapped.hidden = true;
+  els.start.hidden = false;
+  els.logout.disabled = false;
+  setBusy(false);
+  showStatus("T'has desconnectat de Strava. No tenim cap accés al teu compte.");
+}
+
+// ------------------------------------------------------------------- init ----
+els.mainBtn.addEventListener("click", generateWrapped);
+els.prev.addEventListener("click", () => showSlide(current - 1));
+els.next.addEventListener("click", () => showSlide(current + 1));
+els.download.addEventListener("click", download);
+els.share.addEventListener("click", share);
+els.logout.addEventListener("click", logout);
+els.infoBtn.addEventListener("click", () => els.infoModal.showModal());
+els.infoModal.addEventListener("click", (e) => {
+  if (e.target === els.infoModal) els.infoModal.close(); // click on the backdrop
+});
+document.addEventListener("keydown", (e) => {
+  if (els.wrapped.hidden || els.infoModal.open) return;
+  if (e.key === "ArrowLeft") showSlide(current - 1);
+  if (e.key === "ArrowRight") showSlide(current + 1);
+});
+enableSwipe(els.image);
+els.share.hidden = !canShareFiles();
+
+handleOAuthReturn();
+els.logout.hidden = !getSession();
+if (getSession() && store.get(sessionStorage, AUTOSTART_KEY)) {
+  store.del(sessionStorage, AUTOSTART_KEY);
+  generateWrapped();
+}
